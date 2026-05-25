@@ -6,12 +6,12 @@ ARG TARGETARCH
 
 WORKDIR /app
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
+RUN --mount=type=cache,id=s/817f12db-fd8f-4d6c-a0b4-934278380376-/go/pkg/mod,target=/go/pkg/mod \
     go mod download
 
 COPY . .
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
+RUN --mount=type=cache,id=s/817f12db-fd8f-4d6c-a0b4-934278380376-/go/pkg/mod,target=/go/pkg/mod \
+    --mount=type=cache,id=s/817f12db-fd8f-4d6c-a0b4-934278380376-/root/.cache/go-build,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -o kiro-go .
 
 FROM alpine:latest
@@ -22,6 +22,5 @@ COPY --from=builder /app/kiro-go .
 COPY --from=builder /app/web ./web
 
 EXPOSE 8080
-VOLUME /app/data
 
 CMD ["./kiro-go"]
