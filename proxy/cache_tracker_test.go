@@ -6,6 +6,38 @@ import (
 	"time"
 )
 
+func TestPromptCacheTrackerToolCacheControl(t *testing.T) {
+	tracker := newPromptCacheTracker(time.Hour)
+	longDesc := strings.Repeat("Reads a file from disk and returns its contents as text. ", 120)
+	req := &ClaudeRequest{
+		Model: "claude-sonnet-4.5",
+		Tools: []ClaudeTool{{
+			Name:        "read_file",
+			Description: longDesc,
+			InputSchema: map[string]interface{}{"type": "object"},
+			CacheControl: map[string]interface{}{
+				"type": "ephemeral",
+			},
+		}},
+		Messages: []ClaudeMessage{{Role: "user", Content: "hi"}},
+	}
+
+	profile := tracker.BuildClaudeProfile(req, 2048)
+	if profile == nil {
+		t.Fatalf("expected cache profile from tool-level cache_control")
+	}
+
+	first := tracker.Compute("acct-1", profile)
+	if first.CacheCreationInputTokens <= 0 {
+		t.Fatalf("expected tool cache creation, got %+v", first)
+	}
+	tracker.Update("acct-1", profile)
+	second := tracker.Compute("acct-1", profile)
+	if second.CacheReadInputTokens <= 0 {
+		t.Fatalf("expected tool cache read on repeat, got %+v", second)
+	}
+}
+
 func TestPromptCacheTrackerComputeAndUpdate(t *testing.T) {
 	tracker := newPromptCacheTracker(time.Hour)
 	longSystem := strings.Repeat("You are a helpful coding assistant with deep knowledge of Go, Rust, Python, and TypeScript. ", 80)

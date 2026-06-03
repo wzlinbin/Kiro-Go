@@ -258,7 +258,7 @@ func flattenClaudeCacheBlocks(req *ClaudeRequest) []cacheablePromptBlock {
 		blocks = append(blocks, cacheablePromptBlock{
 			Value:  fingerprintValue,
 			Tokens: estimateApproxTokens(canonicalizeCacheValue(fingerprintValue)),
-			TTL:    normalizePromptCacheTTL(extractPromptCacheTTL(tool)),
+			TTL:    normalizePromptCacheTTL(extractPromptCacheTTL(map[string]interface{}{"cache_control": tool.CacheControl})),
 		})
 	}
 
