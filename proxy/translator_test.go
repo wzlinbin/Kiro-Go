@@ -554,12 +554,11 @@ func TestClaudeToolResultMixedTextAndImage(t *testing.T) {
 	if len(cur.Images) != 1 {
 		t.Fatalf("expected one image extracted, got %d", len(cur.Images))
 	}
-	if cur.UserInputMessageContext == nil || len(cur.UserInputMessageContext.ToolResults) != 1 {
-		t.Fatalf("expected one tool result")
+	if cur.UserInputMessageContext != nil && len(cur.UserInputMessageContext.ToolResults) != 0 {
+		t.Fatalf("expected orphan tool result to be flattened, not kept structured")
 	}
-	gotText := cur.UserInputMessageContext.ToolResults[0].Content[0].Text
-	if gotText != "here is the screenshot" {
-		t.Fatalf("expected original tool text preserved, got %q", gotText)
+	if !strings.Contains(cur.Content, "here is the screenshot") {
+		t.Fatalf("expected original tool text preserved in content, got %q", cur.Content)
 	}
 }
 
@@ -625,14 +624,18 @@ func TestOpenAIToolResultImageCarriedWhenFollowedByUser(t *testing.T) {
 	payload := OpenAIToKiro(req, false)
 
 	var toolHistImages int
+	var toolHistContent string
 	for _, h := range payload.ConversationState.History {
-		if h.UserInputMessage != nil && h.UserInputMessage.UserInputMessageContext != nil &&
-			len(h.UserInputMessage.UserInputMessageContext.ToolResults) > 0 {
+		if h.UserInputMessage != nil && strings.Contains(h.UserInputMessage.Content, "Tool results") {
 			toolHistImages += len(h.UserInputMessage.Images)
+			toolHistContent += h.UserInputMessage.Content
 		}
 	}
 	if toolHistImages != 1 {
-		t.Fatalf("expected tool image carried on the flushed tool-result history entry, got %d", toolHistImages)
+		t.Fatalf("expected tool image carried on the narrated tool-result history entry, got %d", toolHistImages)
+	}
+	if !strings.Contains(toolHistContent, toolResultImagePlaceholder) {
+		t.Fatalf("expected narrated tool-result history to preserve image placeholder, got %q", toolHistContent)
 	}
 
 	cur := payload.ConversationState.CurrentMessage.UserInputMessage
