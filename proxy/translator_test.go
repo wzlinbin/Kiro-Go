@@ -562,6 +562,88 @@ func TestClaudeToolResultMixedTextAndImage(t *testing.T) {
 	}
 }
 
+// Regression: when an orphan tool_result and the user's free-form question
+// arrive in the same turn (typical post-compaction shape), neither side may
+// be silently dropped. Both Claude and OpenAI entry points must produce the
+// same merged content so the model sees the tool output AND the question.
+func TestClaudeOrphanToolResultMergedWithUserText(t *testing.T) {
+	req := &ClaudeRequest{
+		Model: "claude-sonnet-4.5",
+		Messages: []ClaudeMessage{
+			{
+				Role: "user",
+				Content: []interface{}{
+					map[string]interface{}{
+						"type":        "tool_result",
+						"tool_use_id": "stale_call",
+						"content": []interface{}{
+							map[string]interface{}{"type": "text", "text": "directory-listing-from-orphan-call"},
+						},
+					},
+					map[string]interface{}{"type": "text", "text": "please-find-main-go"},
+				},
+			},
+		},
+	}
+
+	payload := ClaudeToKiro(req, false)
+	cur := payload.ConversationState.CurrentMessage.UserInputMessage
+	if cur.UserInputMessageContext != nil && len(cur.UserInputMessageContext.ToolResults) != 0 {
+		t.Fatalf("expected orphan tool result to be flattened, not kept structured")
+	}
+	if !strings.Contains(cur.Content, "directory-listing-from-orphan-call") {
+		t.Fatalf("expected tool-result narration preserved, got %q", cur.Content)
+	}
+	if !strings.Contains(cur.Content, "please-find-main-go") {
+		t.Fatalf("expected user text preserved alongside narration, got %q", cur.Content)
+	}
+}
+
+func TestOpenAIOrphanToolResultMergedWithUserText(t *testing.T) {
+	// Build a sequence whose last user turn carries BOTH a tool result (from
+	// a previous, now-orphaned tool call) and a free-form follow-up question.
+	// In OpenAI's wire format we simulate this by placing a tool message
+	// without a matching prior assistant tool_call, immediately followed by a
+	// user message — extractCurrent* will collapse them onto the current turn.
+	req := &OpenAIRequest{
+		Model: "claude-sonnet-4.5",
+		Messages: []OpenAIMessage{
+			{Role: "user", Content: "earlier-question"},
+			{Role: "assistant", Content: "earlier-answer"},
+			{
+				Role:       "tool",
+				ToolCallID: "stale_call",
+				Content:    "directory-listing-from-orphan-call",
+			},
+			{Role: "user", Content: "please-find-main-go"},
+		},
+	}
+
+	payload := OpenAIToKiro(req, false)
+	cur := payload.ConversationState.CurrentMessage.UserInputMessage
+	if cur.UserInputMessageContext != nil && len(cur.UserInputMessageContext.ToolResults) != 0 {
+		t.Fatalf("expected orphan tool result to be flattened, not kept structured")
+	}
+	if !strings.Contains(cur.Content, "please-find-main-go") {
+		t.Fatalf("expected user text preserved on current turn, got %q", cur.Content)
+	}
+	// The orphan tool result should appear somewhere in the conversation
+	// (current text or narrated history entry); the key invariant is that
+	// neither piece of information is discarded.
+	hasNarration := strings.Contains(cur.Content, "directory-listing-from-orphan-call")
+	if !hasNarration {
+		for _, h := range payload.ConversationState.History {
+			if h.UserInputMessage != nil && strings.Contains(h.UserInputMessage.Content, "directory-listing-from-orphan-call") {
+				hasNarration = true
+				break
+			}
+		}
+	}
+	if !hasNarration {
+		t.Fatalf("expected tool-result narration preserved somewhere; current=%q", cur.Content)
+	}
+}
+
 func TestOpenAIToolResultImageAttachedToCurrentMessage(t *testing.T) {
 	const dataURL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
 	req := &OpenAIRequest{

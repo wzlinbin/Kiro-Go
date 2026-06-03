@@ -287,18 +287,11 @@ func ClaudeToKiro(req *ClaudeRequest, thinking bool) *KiroPayload {
 	}
 
 	// 构建最终内容
-	finalContent := ""
-	if !keepCurrentToolResults && len(currentToolResults) > 0 {
-		finalContent = buildToolResultsContinuation(currentToolResults)
-	} else if currentContent != "" {
-		finalContent = currentContent
-	} else if len(currentImages) > 0 {
-		finalContent = normalizeUserContent("", true)
-	} else if len(currentToolResults) > 0 {
-		finalContent = buildToolResultsContinuation(currentToolResults)
-	} else {
-		finalContent = minimalFallbackUserContent
-	}
+	//
+	// Orphan tool results (those without a matching last-assistant tool_use)
+	// must be narrated into the message text, but doing so should not erase
+	// the user's accompanying question — when both are present we merge them.
+	finalContent := mergeOrphanToolResultsWithText(currentContent, currentToolResults, currentImages, keepCurrentToolResults)
 
 	// 转换工具
 	kiroTools, toolNameMap := convertClaudeTools(req.Tools)
@@ -1233,19 +1226,9 @@ func OpenAIToKiro(req *OpenAIRequest, thinking bool) *KiroPayload {
 		history = sanitizeKiroHistory(history, nil)
 	}
 
-	// 构建最终内容
-	finalContent := currentContent
-	if finalContent == "" {
-		if !keepCurrentToolResults && len(currentToolResults) > 0 {
-			finalContent = buildToolResultsContinuation(currentToolResults)
-		} else if len(currentImages) > 0 {
-			finalContent = normalizeUserContent("", true)
-		} else if len(currentToolResults) > 0 {
-			finalContent = buildToolResultsContinuation(currentToolResults)
-		} else {
-			finalContent = minimalFallbackUserContent
-		}
-	}
+	// 构建最终内容（与 ClaudeToKiro 保持一致：当工具结果为孤立态时，
+	// 与用户文本合并，而不是二选一）
+	finalContent := mergeOrphanToolResultsWithText(currentContent, currentToolResults, currentImages, keepCurrentToolResults)
 
 	// 转换工具
 	kiroTools := convertOpenAITools(req.Tools)
@@ -1773,6 +1756,50 @@ func buildToolResultsContinuation(toolResults []KiroToolResult) string {
 		return joined[:4000]
 	}
 	return joined
+}
+
+// mergeOrphanToolResultsWithText decides the current message's text body.
+//
+// When tool results are "orphaned" (no matching last-assistant tool_use), they
+// must be narrated into the message text rather than attached structurally,
+// because Kiro's upstream rejects orphan structured tool results. But if the
+// user also sent free-form text in the same turn (common after context
+// compaction: "tool_result + please continue based on this"), we must NOT pick
+// one and discard the other — both carry information the model needs.
+//
+// The two callers (ClaudeToKiro and OpenAIToKiro) previously diverged here:
+// Claude prioritised the orphan-results narration and dropped user text;
+// OpenAI prioritised user text and dropped the narration. This helper unifies
+// both paths so the same input always produces the same output regardless of
+// the wire format the caller arrived through.
+func mergeOrphanToolResultsWithText(userText string, toolResults []KiroToolResult, images []KiroImage, keepStructured bool) string {
+	orphanNarration := ""
+	if !keepStructured && len(toolResults) > 0 {
+		orphanNarration = buildToolResultsContinuation(toolResults)
+		// buildToolResultsContinuation falls back to minimalFallbackUserContent
+		// when every tool result is empty; that is not a real narration and
+		// would mask the user's text if we joined it in.
+		if orphanNarration == minimalFallbackUserContent {
+			orphanNarration = ""
+		}
+	}
+
+	switch {
+	case orphanNarration != "" && strings.TrimSpace(userText) != "":
+		return orphanNarration + "\n\n" + userText
+	case orphanNarration != "":
+		return orphanNarration
+	case strings.TrimSpace(userText) != "":
+		return userText
+	case len(images) > 0:
+		return normalizeUserContent("", true)
+	case keepStructured && len(toolResults) > 0:
+		// Structured tool results travel in UserInputMessageContext, but the
+		// upstream still needs a non-empty Content for the active turn.
+		return buildToolResultsContinuation(toolResults)
+	default:
+		return minimalFallbackUserContent
+	}
 }
 
 func trimLeadingAssistantHistory(history []KiroHistoryMessage) []KiroHistoryMessage {
