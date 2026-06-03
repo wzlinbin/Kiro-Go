@@ -1,0 +1,27 @@
+{
+  "password": "changeme",
+  "port": 8080,
+  "host": "0.0.0.0",
+  "requireApiKey": false,
+  "accounts": [
+    {
+      "id": "1733612c-78ad-4453-a055-7f99a80b4884",
+      "email": "wzlinbin@gmail.com",
+      "userId": "d-9067c98495.f4b844a8-3041-701a-aae1-8b7dd276caf5",
+      "accessToken": "aoaAAAAAGobNQYBokKEcJwnxxYAhdER4feKHJmc3LQngZGjJ7ZFFOKCgkp9zHj38oiYE6xWJ9c7U0r6yy8Uf2KgxICkc0:MGQCMD7OwKldJmP2WPmOuphBxVpvGosajiMVq9BErph45z6ti2cCl4i6sR2NSoTMWsU4iAIwR9dyohueIEkRn2/9Z11rXrLH8wag3dV2P4w+1yLDfvp/W3S+XR/OetDpqySc8xv0",
+      "refreshToken": "aorAAAAAGqK4-0i90H-LPRY4sE3lIIhBlxwN0LaiR6_uMzWwAj9hR1S9KfYZSOtQJfSYJ0KpbrGuffGU3DqeIIW3IBkc0:MGQCMFX8gHtHeLGGemqX1t0MUU1BW8ez4zdP+cSbMZItoTwubpL92JNKcDeqWw8e3nTngQIwbo3GBXLmh6b8beUdns4xakOQIKfXIpR3MjrXQiJ4XYKEh7+RwZuDedz3h+Cqd+qN",
+      "authMethod": "social",
+      "provider": "Google",
+      "region": "us-east-1",
+      "expiresAt": 1780167942,
+      "machineId": "0c6c4cff-77f5-4dae-a536-056c57000e37",
+      "profileArn": "arn:aws:codewhisperer:us-east-1:699475941385:profile/EHGA3GRVQMUK",
+      "enabled": true,
+      "subscriptionType": "FREE",
+      "subscriptionTitle": "KIRO FREE",
+      "usageLimit": 50,
+      "nextResetDate": "2026-06-01",
+      "lastRefresh": 1780164343
+    }
+  ]
+}
